@@ -13,29 +13,154 @@ vim.g.netrw_liststyle = 1
 vim.g.netrw_liststyle = 1
 vim.keymap.set("n", "<Leader>ft", "<cmd>Explore<CR>", {desc = "File Tree"})
 
--- Editor Basics
-vim.o.autocomplete = false;
-vim.o.clipboard = 'unnamedplus';
-vim.o.colorcolumn = "80";
-vim.o.completeopt = "menuone,noselect,popup";
+-- Editing
+vim.o.fileencodings = 'utf8'
+vim.o.swapfile = false;
+vim.o.undofile = true;
+vim.o.cursorline = true
+vim.o.wrap = false
+vim.o.foldmethod = 'indent'
+vim.o.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+vim.o.foldtext = ''
+vim.o.foldlevel = 8
+vim.o.foldlevelstart = 8
+vim.o.foldnestmax = 8
+
+-- Indentation
 vim.o.expandtab = true;
-vim.o.fileencodings = 'utf8,IBM-1047/ZOS_UNIX,IBM-1047'
-vim.o.hlsearch = false;
-vim.o.ignorecase = true;
 vim.o.list = true;
 vim.o.listchars = 'trail:·,tab:>-'
-vim.o.mouse = 'a';
+vim.o.numberwidth = 4;
 vim.o.shiftwidth = 4;
-vim.o.signcolumn = "yes";
-vim.o.smartcase = true;
 vim.o.smartindent = true;
 vim.o.tabstop = 4;
+
+-- Searching
+vim.o.hlsearch = false;
+vim.o.ignorecase = true;
+vim.o.smartcase = true;
+
+-- UI
+vim.o.autocomplete = false;
+vim.o.clipboard = 'unnamedplus';
+vim.g.clipboard = 'osc52';
+vim.o.colorcolumn = "122";
+vim.o.textwidth = 121;
+vim.o.completeopt = "menuone,noselect,popup";
+vim.o.mouse = 'a';
+vim.o.splitright = true;
+vim.o.signcolumn = "yes";
 vim.o.termguicolors = true;
 vim.o.timeout = true;
 vim.o.timeoutlen = 1000;
-vim.o.undofile = true;
 vim.wo.number = true;
 vim.wo.relativenumber = true;
+vim.o.wildmode = 'noselect,lastused,full';
+vim.o.wildoptions = 'pum';
+require('vim._core.ui2').enable();
+
+
+vim.keymap.set("c", "<Up>", function()
+  return vim.fn.wildmenumode() == 1 and "<C-E><Up>" or "<Up>"
+end, { expr = true })
+vim.keymap.set("c", "<Down>", function()
+  return vim.fn.wildmenumode() == 1 and "<C-E><Down>" or "<Down>"
+end, { expr = true })
+
+-- Terminal Pane
+Termbuf = nil;
+Resumebuf = nil;
+vim.keymap.set(
+    {"n", "t"},
+    "<A-Space>",
+    function()
+        if Resumebuf ~= nil then
+            local buf = Resumebuf;
+            Resumebuf = nil;
+            if vim.api.nvim_buf_is_valid(buf) then
+                vim.api.nvim_win_set_buf(0, buf);
+                return;
+            end
+        else
+            Resumebuf = vim.api.nvim_get_current_buf();
+        end
+        if Termbuf == nil or not vim.api.nvim_buf_is_valid(Termbuf) then
+            Termbuf = vim.api.nvim_create_buf(false, false);
+            vim.api.nvim_win_set_buf(0, Termbuf);
+            vim.fn.jobstart({vim.o.shell}, { term = true });
+        else
+            vim.api.nvim_win_set_buf(0, Termbuf);
+        end
+        vim.cmd.startinsert();
+    end,
+    {desc = "Toggle Terminal"}
+)
+vim.api.nvim_create_autocmd(
+    'BufLeave',
+    {
+        callback = function(ev)
+            if ev.buf ~= Resumebuf then
+                Resumebuf = nil;
+            end
+        end
+    }
+);
+
+-- Fuzzy File Find
+vim.o.findfunc = 'v:lua.Find'
+local find_cache = nil
+Find = function(cmdarg, cmdcomplete)
+    if find_cache == nil then
+        find_cache = vim.fn.systemlist('rg --files --hidden --color=never --glob="!.git"')
+    end
+    if #cmdarg == 0 then
+        return find_cache
+    else
+        return vim.fn.matchfuzzy(find_cache, cmdarg)
+    end
+end
+vim.api.nvim_create_autocmd(
+    'CmdlineLeave',
+    {
+        callback = function()
+            find_cache = nil
+        end
+    }
+);
+
+-- Command Autocomplete
+vim.api.nvim_create_autocmd(
+    'CmdlineChanged',
+    {
+        callback = function()
+            vim.fn.wildtrigger()
+        end
+    }
+);
+
+-- Buffer Switching
+vim.keymap.set({"n", "t"}, "<A-left>", function() vim.cmd("wincmd h") end, {desc = "Window Left"});
+vim.keymap.set({"n", "t"}, "<A-right>", function() vim.cmd("wincmd l") end, {desc = "Window Right"});
+vim.keymap.set({"n", "t"}, "<A-up>", function() vim.cmd("wincmd k") end, {desc = "Window Up"});
+vim.keymap.set({"n", "t"}, "<A-down>", function() vim.cmd("wincmd j") end, {desc = "Window Down"});
+vim.keymap.set(
+    'n',
+    "<C-Tab>",
+    ':b ',
+    { desc = "Select Buffer" }
+);
+vim.keymap.set(
+    't',
+    "<C-Tab>",
+    '<C-\\><C-n>:b ',
+    { desc = "Select Buffer" }
+);
+vim.keymap.set(
+    {'n', 't'},
+    "<C-x>",
+    function() vim.api.nvim_buf_delete(0, {}) end,
+    { desc = "Close Buffer" }
+)
 
 -- Diagnostics
 vim.diagnostic.config({
@@ -49,35 +174,25 @@ vim.diagnostic.config({
 
 -- Packages
 vim.pack.add({
+    "https://github.com/nvim-lua/plenary.nvim",
+    "https://github.com/nvim-telescope/telescope.nvim",
     "https://github.com/folke/which-key.nvim",
-    "https://github.com/ibhagwan/fzf-lua",
-    "https://github.com/j-hui/fidget.nvim",
     "https://github.com/lewis6991/gitsigns.nvim",
-    "https://github.com/nvim-lualine/lualine.nvim",
-    "https://github.com/nvim-tree/nvim-web-devicons",
+--     "https://github.com/nvim-tree/nvim-web-devicons",
 });
 local plugin = {
-    fidget = require("fidget"),
-    fzf = require("fzf-lua"),
+    telescope = require("telescope"),
     gitsigns = require("gitsigns"),
-    lualine = require('lualine'),
     which_key = require("which-key"),
 };
 
-vim.cmd("packadd nvim.undotree")
-vim.cmd("packadd nvim.difftool")
+local builtin = require('telescope.builtin')
+vim.keymap.set('n', '<leader>ff', builtin.find_files, { desc = 'Telescope find files' })
+vim.keymap.set('n', '<leader>fg', builtin.live_grep, { desc = 'Telescope live grep' })
+vim.keymap.set('n', '<leader>fb', builtin.buffers, { desc = 'Telescope buffers' })
+vim.keymap.set('n', '<leader>fh', builtin.help_tags, { desc = 'Telescope help tags' })
 
 plugin.which_key.setup({});
-plugin.fidget.setup({});
-
--- plugin.lualine.setup({
---     options = {
---         icons_enabled = true,
---         theme = "auto",
---         component_separators = "│",
---         section_separators = "",
---     },
--- });
 
 -- Git Integration
 plugin.gitsigns.setup({
@@ -121,24 +236,57 @@ vim.keymap.set("n", "<Leader>gp", function() plugin.gitsigns.preview_hunk_inline
 vim.keymap.set("n", "<Leader>gs", function() plugin.gitsigns.stage_hunk() end, {desc = "Git Stage Hunk"})
 vim.keymap.set("n", "<Leader>ggs", function() plugin.gitsigns.stage_buffer() end, {desc = "Git Stage Buffer"})
 
--- Pop-Up Search Window
-plugin.fzf.setup({
-    "fzf-native",
-    winopts = {
-        fullscreen = true,
-    },
-});
-vim.keymap.set("n", "<Leader> ", function() plugin.fzf.buffers() end, {desc = "Buffers"})
-vim.keymap.set("n", "<Leader>/", function() plugin.fzf.lgrep_curbuf() end, {desc = "Search Buffer"})
-vim.keymap.set("n", "<Leader>q", function() plugin.fzf.diagnostics_document() end, {desc = "Diagnostics"})
-vim.keymap.set("n", "<Leader>sf", function() plugin.fzf.files() end, {desc = "Search File Names"})
-vim.keymap.set("n", "<Leader>sg", function() plugin.fzf.live_grep() end, {desc = "Search Global"})
-vim.keymap.set("n", "<Leader>sq", function() plugin.fzf.diagnostics_workspace() end, {desc = "Search Diagnostics"})
-vim.keymap.set("n", "<Leader>sd", function() plugin.fzf.git_diff() end, {desc = "Search Git Diffs"})
-vim.keymap.set("n", "<Leader>la", function() plugin.fzf.lsp_code_actions() end, {desc = "[L]SP [A]ctions"})
-vim.keymap.set("n", "<Leader>lr", function() plugin.fzf.lsp_references() end, {desc = "[L]SP [R]eferences"})
-vim.keymap.set("n", "<Leader>lg", function() plugin.fzf.lsp_workspace_symbols() end, {desc = "[L]SP [G]lobal Symbol"})
-vim.keymap.set("n", "<Leader>ll", function() plugin.fzf.lsp_document_symbols() end, {desc = "[L]SP [L]ocal Symbol"})
+
+-- Status Line
+vim.api.nvim_create_autocmd('User', {
+    pattern = 'LspProgressUpdate',
+    callback = function() vim.cmd.redrawstatus() end,
+})
+Statusline = {
+    group = vim.api.nvim_create_augroup("statusline", { clear = true }),
+};
+function Statusline.active()
+    local bufid = vim.api.nvim_win_get_buf(vim.g.statusline_winid)
+    local filetype = vim.api.nvim_get_option_value("filetype", { buf = bufid })
+    local modified = vim.api.nvim_get_option_value("modified", { buf = bufid })
+    local state = " "
+    if modified then
+        state = "+"
+    end
+
+    return " "..
+        state..
+        " %f "..
+        vim.diagnostic.status()..
+        "%="..
+        filetype..
+        " %#Normal# %p%% %o %#StatusLine# %l:%c "
+end
+function Statusline.inactive()
+    local bufid = vim.api.nvim_win_get_buf(vim.g.statusline_winid)
+    local filetype = vim.api.nvim_get_option_value("filetype", { buf = bufid })
+    local modified = vim.api.nvim_get_option_value("modified", { buf = bufid })
+    local state = " "
+    if modified then
+        state = "+"
+    end
+
+    return " "..state.." %f%="..filetype.." ";
+end
+vim.api.nvim_create_autocmd({ "WinEnter", "BufEnter" }, {
+    group = Statusline.group,
+    desc = "Activate statusline on focus",
+    callback = function()
+        vim.opt_local.statusline = "%!v:lua.Statusline.active()";
+    end,
+})
+vim.api.nvim_create_autocmd({ "WinLeave", "BufLeave" }, {
+    group = Statusline.group,
+    desc = "Deactivate statusline on focus",
+    callback = function()
+        vim.opt_local.statusline = "%!v:lua.Statusline.inactive()";
+    end,
+})
 
 
 -- LSP
@@ -208,6 +356,7 @@ vim.lsp.config['lua'] = {
 };
 
 vim.lsp.config['rust'] = {
+    -- cmd = { '/main/projects/rust-analyzer/target/debug/rust-analyzer', '-v', '-v', '-v' },
     cmd = { 'rust-analyzer' },
     filetypes = { 'rust' },
     root_markers = { 'Cargo.lock', '.git' },
@@ -224,35 +373,24 @@ vim.lsp.config['clangd'] = {
     settings = {},
 };
 
-vim.lsp.enable({'lua', 'rust', 'clangd'})
-
-
--- Status Line
-Statusline = {
-    group = vim.api.nvim_create_augroup("statusline", { clear = true }),
+vim.lsp.config['python'] = {
+    cmd = { 'pylsp', '-vvvv' },
+    filetypes = { 'python' },
+    root_markers = {
+        'pyproject.toml',
+        'setup.py',
+        'setup.cfg',
+        'requirements.txt',
+        'Pipfile',
+        '.git',
+    },
 };
-function Statusline.active()
-    return table.concat({
-        " %f ",
-        "%=",
-        vim.diagnostic.status(),
-        " %y %#Normal# %p%% %#StatusLine# %l:%c %o"
-    });
-end
-function Statusline.inactive()
-    return "%f%=%y";
-end
-vim.api.nvim_create_autocmd({ "WinEnter", "BufEnter" }, {
-    group = Statusline.group,
-    desc = "Activate statusline on focus",
-    callback = function()
-        vim.opt_local.statusline = "%!v:lua.Statusline.active()";
-    end,
-})
-vim.api.nvim_create_autocmd({ "WinLeave", "BufLeave" }, {
-    group = Statusline.group,
-    desc = "Deactivate statusline on focus",
-    callback = function()
-        vim.opt_local.statusline = "%!v:lua.Statusline.inactive()";
-    end,
-})
+
+vim.lsp.config['ruff'] = {
+    cmd = { 'ruff', 'server' },
+    filetypes = { 'python' },
+    root_markers = { 'pyproject.toml', 'ruff.toml', '.ruff.toml', '.git' },
+    settings = {},
+};
+
+vim.lsp.enable({'lua', 'rust', 'clangd', 'python', 'ruff'})
